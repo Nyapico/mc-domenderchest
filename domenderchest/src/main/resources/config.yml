@@ -1,0 +1,143 @@
+# DomEnderChest
+#
+# エンダーチェストを 54 枠（9x6）にする。
+#   raw slot 0..26   本物のエンダーチェストのミラー（本物は 27 枠のまま。サイズは変えない）
+#   raw slot 27..53  このプラグインの保存先（下 3 段）
+#
+# ★ 本物のサイズを変えてはいけない。MySqlPlayerBridge が sync.enderChest: true で
+#   27 枠を setContents しているため、サイズを変えると MPB が落ちてプレイヤーが蹴られる。
+
+# GUI のタイトル。※ 判定には一切使っていない（InventoryHolder で判定する）。
+# 金床でリネームしたチェストでタイトルを偽装しても、このプラグインの GUI にはならない。
+title: "&5エンダーチェスト"
+
+storage:
+  # yaml  … plugins/DomEnderChest/data/<uuid>.yml に保存（開発サーバー用の既定）
+  # mysql … 下の mysql 設定で接続。テーブルは起動時に自動作成される
+  type: yaml
+
+  mysql:
+    host: localhost
+    port: 3306
+    database: ""
+    username: ""
+    password: ""
+    table: dom_enderchest
+    useSSL: false
+    allowPublicKeyRetrieval: true
+    # JDBC ドライバは Java 側の名前を要求する。utf8mb4 と書くと
+    # Unsupported character encoding で接続できない。必ず UTF-8。
+    characterEncoding: UTF-8
+    serverTimezone: Asia/Tokyo
+    # true にすると、接続できないときプラグインを無効化する（本番向け）。
+    # false だと yaml へフォールバックする＝保存先が黙って 2 か所に分かれるので本番では true。
+    strict: true
+
+levels:
+  # none  … レベルを引かない。解放段数は保存済みの値のまま（ラチェットなので減りはしない）
+  # mysql … 下の設定で採掘 / 釣り / 料理のレベルを引く
+  source: none
+
+  mysql:
+    host: localhost
+    port: 3306
+    database: ""
+    username: ""
+    password: ""
+    useSSL: false
+    allowPublicKeyRetrieval: true
+    characterEncoding: UTF-8
+    serverTimezone: Asia/Tokyo
+
+  # レベルの在りか。採掘と釣りは同じ表、料理だけ別の表。
+  # ★ 表ごとに uuid の照合順序が違う（player_ranks と cooking_players）。
+  #   JOIN すると Illegal mix of collations になるので、表ごとに別クエリで引いている。
+  #   uuid はハイフンあり / なしの両方で照合する（表によって書き方が違うため）。
+  tables:
+    mining:
+      table: player_ranks
+      uuid-column: uuid
+      level-column: resource
+    fishing:
+      table: player_ranks
+      uuid-column: uuid
+      level-column: fishing_level
+    cooking:
+      table: cooking_players
+      uuid-column: uuid
+      level-column: level
+
+  # レベルを引き直す間隔（秒）。0 で毎回引く
+  cache-seconds: 60
+
+# 解放条件。3 つのうち「どれか 1 つ」を満たせば解放（OR）。
+# 0 以下 / 未指定 は「その系統では解放できない」扱いになる（誰でも解放、にはならない）。
+#
+# ★ 解放はラチェット。一度開いた段は、レベルが下がってもこの表を厳しくしても閉じない。
+#   段が閉じないので、アイテムが未解放の段に閉じ込められて消える事故が構造的に起きない。
+unlock:
+  4:
+    mining: 25
+    fishing: 10
+    cooking: 10
+  5:
+    mining: 50
+    fishing: 25
+    cooking: 25
+  6:
+    mining: 75
+    fishing: 40
+    cooking: 40
+
+# 未解放の段に置く板ガラス
+locked:
+  material: GRAY_STAINED_GLASS_PANE
+  name: "&7未解放"
+
+# 置いてあるエンダーチェストの「ブロック」を右クリックしたときの挙動
+block:
+  # true  … バニラの 27 枠を開かせず、/ec と同じ 54 枠 GUI を開く（コマンドと挙動を揃える）
+  # false … 何もしない。ブロックはバニラの 27 枠のまま（＝ 1.0.0 と同じ）
+  #
+  # ★ 事故ったらここを false にして /ec reload（GUI を開いている人が 0 人のとき）。
+  #   jar の入れ替えも再起動も要らない。
+  redirect: true
+
+  # ★ 戦闘中の穴について
+  #   combattag.sk は「コマンド名」で塞いでいる（{-combat::blocked::*} に ec / enderchest /
+  #   echest）。ブロックの右クリックはコマンドではないので、redirect: true にすると
+  #   戦闘中でもブロックからは開けてしまう。これを塞ぐのが下の deny-tags。
+  #
+  #   ここに挙げたスコアボードタグ（バニラの /tag、Skript の "tags of player"）を
+  #   1 つでも持っている間は、ブロックからは開かない（コマンドの /ec は従来どおり
+  #   combattag.sk が塞ぐ）。空リストなら誰も塞がない＝戦闘中でも開ける。
+  #
+  #   連動させるには combattag.sk 側に 2 行足す:
+  #     ct_tag()   の中に  add "combat" to tags of {_p}
+  #     ct_clear() の中に  remove "combat" from tags of {_p}
+  #   そのうえで deny-tags: ["combat"] にする。
+  deny-tags: []
+
+  # deny-tags に引っ掛かったときに出す文言
+  deny-message: "&c戦闘中はエンダーチェストを開けません。"
+
+# 保存の挙動
+save:
+  # クリック / ドラッグのあと、この tick 数だけ待ってから DB へ書く（まとめ書き）。
+  # 本物のエンダーチェストへの書き戻しは tick 数に関わらず必ず次 tick に行われる。
+  debounce-ticks: 20
+  # DB 書き込みが失敗したときの再試行回数
+  retry: 3
+  # 再試行の間隔（秒）
+  retry-seconds: 30
+
+# 参加直後は移動元の保存完了を待つ（0 で無効）
+open:
+  join-delay-ticks: 40
+
+# 復元できない救出ファイルの運営向け通知
+notify:
+  # 空なら Discord へ送信しない。URL は秘密情報として扱うこと。
+  discord-webhook: ""
+  # 空なら Bukkit の server name（空ならサーバーフォルダ名）
+  server-name: ""

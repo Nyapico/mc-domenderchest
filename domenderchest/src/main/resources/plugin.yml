@@ -1,0 +1,24 @@
+name: DomEnderChest
+version: 1.2.4
+api-version: '1.21'
+main: domenderchest.DomEnderChestPlugin
+description: エンダーチェストを 54 枠（9x6）にする。/ec とブロックの右クリックの両方から開く。上 3 段は本物のエンダーチェストのミラー、下 3 段は独自保存。解放はラチェット式。
+authors: [Nyapico_]
+prefix: DomEnderChest
+
+commands:
+  ec:
+    description: 54 枠のエンダーチェストを開く
+    usage: /ec [info|reload|selftest|restore <MCID>]
+    aliases: [enderchest, echest]
+    permission: domenderchest.use
+    permission-message: このコマンドを使う権限がありません。
+
+permissions:
+  domenderchest.use:
+    description: /ec を使える
+    default: true
+  domenderchest.admin:
+    # /ec reload と /ec selftest。データを消すコマンドは存在しない。
+    description: /ec reload / /ec selftest / /ec restore を使える
+    default: op
